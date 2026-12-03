@@ -285,9 +285,11 @@ export default function UserDashboard({ surveys, onActiveStateChange }: UserDash
   };
 
   // Submit survey responses to Firestore
-  const handleSubmitSurvey = async (e: React.FormEvent) => {
+  const handleSubmitSurvey = async (e: React.SyntheticEvent, explicitMauritaniaSend = false) => {
     e.preventDefault();
     if (!activeSurvey || submissionInFlight.current || submittedSuccess) return;
+    if (activeSurvey.id === 'survey_mauritania_dos' &&
+        (!explicitMauritaniaSend || currentStep !== 8)) return;
 
     const localized = getLocalizedContent(activeSurvey);
     if (territoryUI && userLang === 'haa' && !localized.isTranslated) {
@@ -737,65 +739,65 @@ export default function UserDashboard({ surveys, onActiveStateChange }: UserDash
                                     </div>
                                   );
                                 })}
-                              </motion.div>
-                            </AnimatePresence>
-
-                            {/* Stepper Navigation Buttons */}
-                            <div className="flex justify-between items-center border-t border-slate-150 pt-6 mt-8">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (currentStep > 0) {
-                                    setCurrentStep(currentStep - 1);
-                                    setFormError(null);
-                                    window.scrollTo({ top: 300, behavior: 'smooth' });
-                                  } else {
-                                    setActiveSurvey(null);
-                                    setCurrentStep(0);
-                                  }
-                                }}
-                                className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-5 py-3 rounded-xl transition-all cursor-pointer flex items-center gap-1.5"
-                              >
-                                <ArrowLeft className="w-4 h-4" />
-                                <span>{currentStep > 0 ? 'Atrás' : 'Cancelar y Volver'}</span>
-                              </button>
-
-                              <div className="flex items-center gap-3">
-                                {currentStep < 8 ? (
+                                {/* Keep each action with its own block during the transition. */}
+                                <div className="flex justify-between items-center border-t border-slate-150 pt-6 mt-8">
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      if (validateStep(currentStep, activeSurvey, tempLang)) {
-                                        setCurrentStep(currentStep + 1);
+                                      if (currentStep > 0) {
+                                        setCurrentStep(currentStep - 1);
+                                        setFormError(null);
                                         window.scrollTo({ top: 300, behavior: 'smooth' });
+                                      } else {
+                                        setActiveSurvey(null);
+                                        setCurrentStep(0);
                                       }
                                     }}
-                                    className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-6 py-3 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
+                                    className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-5 py-3 rounded-xl transition-all cursor-pointer flex items-center gap-1.5"
                                   >
-                                    <span>Siguiente Paso</span>
-                                    <ArrowRight className="w-4 h-4" />
+                                    <ArrowLeft className="w-4 h-4" />
+                                    <span>{currentStep > 0 ? 'Atrás' : 'Cancelar y Volver'}</span>
                                   </button>
-                                ) : (
-                                  <button
-                                    type="submit"
-                                    disabled={submitting}
-                                    className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-6 py-3 rounded-xl transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 shadow-md shadow-indigo-100"
-                                  >
-                                    {submitting ? (
-                                      <>
-                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                        <span>Enviando Encuesta...</span>
-                                      </>
+
+                                  <div className="flex items-center gap-3">
+                                    {currentStep < 8 ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (validateStep(currentStep, activeSurvey, tempLang)) {
+                                            setCurrentStep(currentStep + 1);
+                                            window.scrollTo({ top: 300, behavior: 'smooth' });
+                                          }
+                                        }}
+                                        className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-6 py-3 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
+                                      >
+                                        <span>Siguiente Paso</span>
+                                        <ArrowRight className="w-4 h-4" />
+                                      </button>
                                     ) : (
-                                      <>
-                                        <span>Enviar Encuesta Finalizada</span>
-                                        <Check className="w-4 h-4" />
-                                      </>
+                                      <button
+                                        type="button"
+                                        onClick={(event) => { void handleSubmitSurvey(event, true); }}
+                                        disabled={submitting}
+                                        className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-6 py-3 rounded-xl transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 shadow-md shadow-indigo-100"
+                                      >
+                                        {submitting ? (
+                                          <>
+                                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                            <span>Enviando Encuesta...</span>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <span>Enviar Encuesta Finalizada</span>
+                                            <Check className="w-4 h-4" />
+                                          </>
+                                        )}
+                                      </button>
                                     )}
-                                  </button>
-                                )}
-                              </div>
-                            </div>
+                                  </div>
+                                </div>
+                              </motion.div>
+                            </AnimatePresence>
                           </>
                         );
                       })()}
