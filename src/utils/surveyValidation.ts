@@ -42,12 +42,20 @@ export function toggleChoices(survey: Survey, question: SurveyQuestion, current:
   return [...next, option];
 }
 
+function isConsentQuestion(question: SurveyQuestion): boolean {
+  return /aceptas? participar|acepta participar|(?:aceptaci[oó]n|consentimiento) (?:de |para |a )?(?:participar|participaci[oó]n)/i.test(question.text);
+}
+
 // Form policy only: preserve the original definitions and historical records.
 export function isQuestionRequired(survey: Survey, question: SurveyQuestion): boolean {
   const isSenegal = survey.id === 'survey_senegal' ||
     survey.targetCountry?.trim().toLowerCase() === 'senegal' ||
     survey.title.trim().toLowerCase() === 'senegal';
-  return !isSenegal && question.required;
+  if (isSenegal) return false;
+  if (survey.id === 'survey_mauritania_dos' || survey.id === 'survey_mauritania_perfecta') {
+    return question.id === 'm1' || isConsentQuestion(question);
+  }
+  return question.required;
 }
 
 // Override only the live form; never alter stored questionnaire types or old answers.
@@ -68,7 +76,7 @@ export function answerError(survey: Survey, question: SurveyQuestion, value: unk
   if (type === 'single_choice') {
     const index = optionIndex(survey, question, value);
     if (index < 0) return 'Selecciona una de las opciones disponibles.';
-    if (/aceptas? participar|acepta participar|(?:aceptaci[oó]n|consentimiento) (?:de |para |a )?(?:participar|participaci[oó]n)/i.test(question.text)) {
+    if (isConsentQuestion(question)) {
       const acceptance = question.options?.findIndex(option => /^acepto\b|^s[ií](?:\b|,)/i.test(option)) ?? -1;
       if (acceptance >= 0 && index !== acceptance) return 'No aceptaste participar. Puedes cerrar la encuesta; no se enviaron respuestas.';
     }
