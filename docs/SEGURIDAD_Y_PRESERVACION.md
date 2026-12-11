@@ -97,7 +97,7 @@ deduplicación entre sesiones, dispositivos o envíos con resultado incierto.
    `FIREBASE_PROJECT_ID`, debe coincidir con el cliente. La cuenta de servicio del
    servidor necesita permiso `firebaseauth.users.get` en el proyecto y, al usar
    credenciales del entorno, `iam.serviceAccounts.signBlob` sobre la cuenta firmante.
-   Si la firmante es distinta, definir `FIREBASE_SERVICE_ACCOUNT_ID` con su correo.
+   En Cloud Run, Firebase detecta la cuenta de servicio del servidor como firmante.
    Comprobar el inicio de sesión y la API con la cuenta final.
 5. `firebase.production.json` apunta exclusivamente a `encuestas-nuevas`.
    Si se publica con CLI, indicar explícitamente el proyecto:
