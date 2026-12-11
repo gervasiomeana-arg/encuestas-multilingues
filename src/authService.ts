@@ -1,4 +1,4 @@
-import { getAuth, onIdTokenChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { getAuth, onIdTokenChanged, signInWithCustomToken, signOut } from 'firebase/auth';
 import { newFirebaseApp, requireNewDatabase } from './newFirebase';
 
 export const auth = newFirebaseApp ? getAuth(newFirebaseApp) : null;
@@ -30,12 +30,14 @@ export async function loginAdmin(accessKey: string) {
   });
 
   const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.success) {
-    throw new Error(data.error || 'Clave de acceso incorrecta.');
+  if (!res.ok || typeof data?.token !== 'string' || !data.token) {
+    throw new Error(typeof data?.error === 'string' ? data.error : 'No se pudo iniciar la sesión de administración.');
   }
 
-  const { user } = await signInWithEmailAndPassword(auth, data.email, data.password);
-  const token = await user.getIdTokenResult(true);
+  const { user } = await signInWithCustomToken(auth, data.token).catch(() => {
+    throw new Error('Firebase no pudo validar la sesión de administración. Revisa la configuración del proyecto.');
+  });
+  const token = await user.getIdTokenResult();
   if (token.claims.admin !== true) {
     await signOut(auth);
     throw new Error('Esta cuenta no tiene permiso de administración.');

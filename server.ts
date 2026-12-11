@@ -9,11 +9,11 @@ import { GoogleGenAI } from "@google/genai";
 import * as pdf from "pdf-parse";
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { requireAdministrator, createApiLimiter, apiErrorHandler } from './serverSecurity.ts';
+import { requireAdministrator, createAdminSession, createApiLimiter, apiErrorHandler } from './serverSecurity.ts';
 import { parseRawTextToSurveyVerbatim } from './src/utils/surveyParser.ts';
 import { validSurveyDraft, validTranslationRequest } from './src/utils/apiValidation.ts';
 import { translationCoverage } from './src/utils/surveyValidation.ts';
-import { NEW_FIREBASE_ENV } from './src/newFirebaseConfig.ts';
+import { NEW_FIREBASE_ENV, selectNewFirebaseEnv } from './src/newFirebaseConfig.ts';
 
 // Ensure environment variables are loaded in local developer environment
 dotenv.config();
@@ -21,9 +21,11 @@ dotenv.config();
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 // Authentication belongs exclusively to the new project; no fallback to historical credentials.
-const projectId = process.env.FIREBASE_PROJECT_ID ?? NEW_FIREBASE_ENV.VITE_NEW_FIREBASE_PROJECT_ID;
-const adminApp = projectId && projectId !== 'chromatic-pride-0ttsj'
-  ? getApps().find(app => app.name === 'survey-auth') || initializeApp({ projectId }, 'survey-auth') : null;
+const clientProjectId = selectNewFirebaseEnv(process.env).VITE_NEW_FIREBASE_PROJECT_ID?.trim();
+const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || clientProjectId;
+const serviceAccountId = process.env.FIREBASE_SERVICE_ACCOUNT_ID?.trim() || undefined;
+const adminApp = projectId && projectId === clientProjectId && projectId !== 'chromatic-pride-0ttsj'
+  ? getApps().find(app => app.name === 'survey-auth') || initializeApp({ projectId, serviceAccountId }, 'survey-auth') : null;
 const adminOnly = requireAdministrator(async token => {
   if (!adminApp) throw new Error('New administrator project is not configured');
   const claims = await getAuth(adminApp).verifyIdToken(token);
@@ -338,26 +340,13 @@ Encuesta original a traducir:
   }
 });
 
-// Admin access key exchange endpoint
-app.post('/api/admin-session', createApiLimiter(10, 60_000), (req, res) => {
-  const { accessKey } = req.body || {};
-  const expectedKey = process.env.ADMIN_ACCESS_KEY || 'JULI123';
-  if (typeof accessKey !== 'string' || accessKey.trim() !== expectedKey.trim()) {
-    return res.status(401).json({ error: 'Clave de acceso incorrecta.' });
-  }
-
-  const email = process.env.ADMIN_FIREBASE_EMAIL;
-  const password = process.env.ADMIN_FIREBASE_PASSWORD;
-  if (!email || !password) {
-    return res.status(500).json({ error: 'La cuenta administradora no está configurada en el servidor.' });
-  }
-
-  res.json({
-    success: true,
-    email,
-    password
-  });
-});
+app.post('/api/admin-session', createApiLimiter(10, 60_000), createAdminSession(async email => {
+  if (!adminApp) throw new Error('New administrator project is not configured');
+  const auth = getAuth(adminApp);
+  const user = await auth.getUserByEmail(email);
+  if (user.disabled || user.customClaims?.admin !== true) return null;
+  return auth.createCustomToken(user.uid);
+}, { accessKey: process.env.ADMIN_ACCESS_KEY, email: process.env.ADMIN_FIREBASE_EMAIL }));
 
 // Health check endpoints for Cloud Run / AI Studio deploy probes
 app.get(['/health', '/_health', '/api/health'], (_req, res) => {

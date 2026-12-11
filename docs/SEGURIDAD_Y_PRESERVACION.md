@@ -57,8 +57,9 @@ deduplicación entre sesiones, dispositivos o envíos con resultado incierto.
 
 ## Administración, importación y reglas nuevas
 
-- Firebase Authentication Email/Password y claim booleano `admin: true` pertenecen
-  exclusivamente al proyecto nuevo. No reutilizar una clave incluida en JavaScript.
+- Firebase Authentication pertenece exclusivamente al proyecto nuevo. Al validar
+  la clave privada de acceso, el servidor comprueba que la cuenta esté habilitada
+  y ya tenga el claim booleano `admin: true`, y emite un token personalizado para ella.
 - El servidor verifica tokens con `FIREBASE_PROJECT_ID` del proyecto nuevo y
   credenciales válidas. Sin proyecto configurado, la API administradora rechaza acceso.
 - Las reglas de `firestore.rules` se publican SOLO en la nueva base. Permiten
@@ -89,13 +90,15 @@ deduplicación entre sesiones, dispositivos o envíos con resultado incierto.
    app web y ese destino. Funciona sin configurar variables VITE adicionales.
    Para cambiarlo, definir los cinco `VITE_NEW_FIREBASE_*` juntos; un conjunto
    parcial bloquea la conexión. Recompilar tras modificar configuración.
-3. Habilitar Email/Password, crear/seleccionar la cuenta administradora, conservar
-   contraseñas en canales privados, asignar `admin: true` con Admin SDK conservando
-   otras reclamaciones y comprobar dominios autorizados. Renovar token/iniciar sesión.
+3. Configurar `ADMIN_FIREBASE_EMAIL` con la cuenta existente que tiene `admin: true`
+   y `ADMIN_ACCESS_KEY` como secreto del servidor. Sustituir la antigua clave pública
+   si se usaba en producción. Retirar `ADMIN_FIREBASE_PASSWORD` del despliegue.
 4. El servidor usa por defecto el mismo proyecto confirmado. Si se configura
-   `FIREBASE_PROJECT_ID`, debe coincidir con el cliente. Mantener credenciales de
-   verificación válidas; nunca subir claves de servicio al repositorio.
-   Comprobar el login y la API con la cuenta final.
+   `FIREBASE_PROJECT_ID`, debe coincidir con el cliente. La cuenta de servicio del
+   servidor necesita permiso `firebaseauth.users.get` en el proyecto y, al usar
+   credenciales del entorno, `iam.serviceAccounts.signBlob` sobre la cuenta firmante.
+   Si la firmante es distinta, definir `FIREBASE_SERVICE_ACCOUNT_ID` con su correo.
+   Comprobar el inicio de sesión y la API con la cuenta final.
 5. `firebase.production.json` apunta exclusivamente a `encuestas-nuevas`.
    Si se publica con CLI, indicar explícitamente el proyecto:
    `firebase deploy --only firestore:rules --config firebase.production.json --project gen-lang-client-0958943545`.
