@@ -5,7 +5,7 @@ import multer from 'multer';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { validateResponseBatch, ratingAverage, csvCell } from '../src/utils/dataProtection';
-import { requireAdministrator, createApiLimiter, apiErrorHandler } from '../serverSecurity';
+import { requireAdministrator, createAdminSession, createApiLimiter, apiErrorHandler } from '../serverSecurity';
 import { MAURITANIA_SURVEY } from '../src/utils/mauritaniaDefaultSurvey';
 
 const response = { id: 'test-only', surveyId: 'survey-test', userName: 'Anónimo',
@@ -110,6 +110,40 @@ test('API returns safe JSON for malformed bodies, oversized uploads and unexpect
     await check(await fetch(base + '/upload', { method: 'POST', body: unexpected }), 400);
     await check(await fetch(base + '/failure'), 500);
     assert.equal((await fetch(base + '/json', { method: 'POST', headers, body: '{}' })).status, 200);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+test('admin key exchange issues only a token and requires a private key and authorized account', async () => {
+  const app = express();
+  app.use(express.json());
+  const config = { accessKey: 'private-test-value', email: 'admin@example.test' };
+  let calls = 0;
+  const createToken = async (email: string) => {
+    calls++;
+    assert.equal(email, config.email);
+    return 'mock-firebase-token';
+  };
+  app.post('/available', createAdminSession(createToken, config));
+  app.post('/unconfigured', createAdminSession(createToken, { email: config.email }));
+  app.post('/denied', createAdminSession(async () => null, config));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>(resolve => server.once('listening', resolve));
+  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const post = (path: string, accessKey: unknown) => fetch(base + path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accessKey }),
+  });
+  try {
+    assert.equal((await post('/unconfigured', config.accessKey)).status, 503);
+    assert.equal((await post('/available', 'wrong')).status, 401);
+    assert.equal((await post('/available', {})).status, 401);
+    assert.equal(calls, 0);
+    const result = await post('/available', ` ${config.accessKey} `);
+    assert.equal(result.status, 200);
+    assert.deepEqual(await result.json(), { token: 'mock-firebase-token' });
+    assert.equal(calls, 1);
+    assert.equal((await post('/denied', config.accessKey)).status, 403);
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
