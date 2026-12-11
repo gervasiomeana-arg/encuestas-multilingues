@@ -340,11 +340,17 @@ Encuesta original a traducir:
 });
 
 app.post('/api/admin-session', createApiLimiter(10, 60_000), createAdminSession(async email => {
-  if (!adminApp) throw new Error('New administrator project is not configured');
-  const auth = getAuth(adminApp);
-  const user = await auth.getUserByEmail(email);
-  if (user.disabled || user.customClaims?.admin !== true) return null;
-  return auth.createCustomToken(user.uid);
+  if (!adminApp || !email) return { method: 'google' as const };
+  try {
+    const auth = getAuth(adminApp);
+    const user = await auth.getUserByEmail(email);
+    if (user.disabled || user.customClaims?.admin !== true) return null;
+    return await auth.createCustomToken(user.uid);
+  } catch (error) {
+    const code = (error as { code?: string })?.code ?? 'unavailable';
+    console.warn('Admin custom token unavailable in this environment, falling back to Google sign-in:', code);
+    return { method: 'google' as const };
+  }
 }, { accessKey: process.env.ADMIN_ACCESS_KEY, email: process.env.ADMIN_FIREBASE_EMAIL }));
 
 // Health check endpoints for Cloud Run / AI Studio deploy probes

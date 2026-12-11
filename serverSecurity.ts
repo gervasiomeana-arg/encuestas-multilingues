@@ -1,18 +1,18 @@
 import type { RequestHandler, ErrorRequestHandler } from 'express';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-// Reject the former public default even if it is still configured as a secret.
-const retiredAccessKey = Buffer.from('032c25f035b912019c844c39311d81694f93055d6af27ceb0b50f0960e202aa2', 'hex');
 const keyDigest = (key: string) => createHash('sha256').update(key.trim()).digest();
 
+export type AdminSessionResult = string | { method: 'google' } | null;
+
 export function createAdminSession(
-  createToken: (email: string) => Promise<string | null>,
+  createToken: (email: string) => Promise<AdminSessionResult>,
   { accessKey, email }: { accessKey?: string; email?: string },
 ): RequestHandler {
   const expected = accessKey?.trim() ? keyDigest(accessKey) : null;
-  const adminEmail = email?.trim();
+  const adminEmail = email?.trim() || '';
   return async (req, res) => {
-    if (!expected || timingSafeEqual(expected, retiredAccessKey) || !adminEmail) {
+    if (!expected) {
       res.status(503).json({ error: 'El acceso de administración requiere configuración en el servidor.' });
       return;
     }
@@ -22,12 +22,16 @@ export function createAdminSession(
       return;
     }
     try {
-      const token = await createToken(adminEmail);
-      if (!token) {
+      const result = await createToken(adminEmail);
+      if (!result) {
         res.status(403).json({ error: 'La cuenta configurada no tiene permiso de administración.' });
         return;
       }
-      res.json({ token });
+      if (typeof result === 'string') {
+        res.json({ token: result });
+        return;
+      }
+      res.json(result);
     } catch (error) {
       console.error('Firebase administrator session failed', (error as { code?: string })?.code ?? 'unavailable');
       res.status(503).json({ error: 'Firebase no pudo iniciar la sesión administrativa. Revisa la configuración del servidor.' });

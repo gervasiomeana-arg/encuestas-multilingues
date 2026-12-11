@@ -1,4 +1,4 @@
-import { getAuth, onIdTokenChanged, signInWithCustomToken, signOut } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, onIdTokenChanged, signInWithCustomToken, signInWithPopup, signOut } from 'firebase/auth';
 import { newFirebaseApp, requireNewDatabase } from './newFirebase';
 
 export const auth = newFirebaseApp ? getAuth(newFirebaseApp) : null;
@@ -19,6 +19,41 @@ export function watchAdminSession(callback: (admin: boolean) => void) {
   });
 }
 
+function friendlyGoogleSignInError(err: any): string {
+  const code = typeof err?.code === 'string' ? err.code : '';
+  if (code === 'auth/popup-blocked') {
+    return 'Tu navegador bloqueó la ventana de Google. Pulsa el botón "Ingresar con Google" debajo para completar el acceso.';
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Se cerró la ventana de Google antes de completar el inicio de sesión.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'Este dominio no está autorizado en Firebase Authentication (Authorized domains).';
+  }
+  return err instanceof Error && err.message ? err.message : 'No se pudo iniciar sesión con Google.';
+}
+
+export async function loginAdminWithGoogle() {
+  requireNewDatabase();
+  if (!auth) throw new Error('La cuenta administradora necesita la base nueva.');
+
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+
+  let user;
+  try {
+    ({ user } = await signInWithPopup(auth, provider));
+  } catch (err: any) {
+    throw new Error(friendlyGoogleSignInError(err));
+  }
+
+  const token = await user.getIdTokenResult(true);
+  if (token.claims.admin !== true) {
+    await signOut(auth);
+    throw new Error('Esta cuenta de Google no tiene permiso de administración.');
+  }
+}
+
 export async function loginAdmin(accessKey: string) {
   requireNewDatabase();
   if (!auth) throw new Error('La cuenta administradora necesita la base nueva.');
@@ -30,8 +65,17 @@ export async function loginAdmin(accessKey: string) {
   });
 
   const data = await res.json().catch(() => ({}));
-  if (!res.ok || typeof data?.token !== 'string' || !data.token) {
+  if (!res.ok) {
     throw new Error(typeof data?.error === 'string' ? data.error : 'No se pudo iniciar la sesión de administración.');
+  }
+
+  if (data?.method === 'google') {
+    await loginAdminWithGoogle();
+    return;
+  }
+
+  if (typeof data?.token !== 'string' || !data.token) {
+    throw new Error('No se pudo iniciar la sesión de administración.');
   }
 
   const { user } = await signInWithCustomToken(auth, data.token).catch(() => {
