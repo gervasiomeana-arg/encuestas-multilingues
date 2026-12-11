@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 
 const keyDigest = (key: string) => createHash('sha256').update(key.trim()).digest();
 
-export type AdminSessionResult = string | { method: 'google' } | null;
+export type AdminSessionResult = string | { email: string; password: string } | null;
 
 export function createAdminSession(
   createToken: (email: string) => Promise<AdminSessionResult>,
@@ -12,7 +12,7 @@ export function createAdminSession(
   const expected = accessKey?.trim() ? keyDigest(accessKey) : null;
   const adminEmail = email?.trim() || '';
   return async (req, res) => {
-    if (!expected) {
+    if (!expected || !adminEmail) {
       res.status(503).json({ error: 'El acceso de administración requiere configuración en el servidor.' });
       return;
     }

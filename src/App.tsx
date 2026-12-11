@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { getAllSurveys, getAllResponses, databaseStatus, prepareHistoricalSurveys, enableSenegalSubmissions, addOccupiedTerritoriesSurvey } from './firebaseService';
 import { Survey, SurveyResponse } from './types';
-import { loginAdmin, loginAdminWithGoogle, logoutAdmin, watchAdminSession } from './authService';
+import { loginAdmin, logoutAdmin, watchAdminSession } from './authService';
 import Header from './components/Header';
 import UserDashboard from './components/UserDashboard';
 const AdminSurveyCreator = lazy(() => import('./components/AdminSurveyCreator'));
@@ -241,29 +241,6 @@ export default function App() {
                         className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-3 rounded-xl transition-all text-center cursor-pointer shadow-sm shadow-indigo-100 disabled:opacity-50"
                       >
                         {signingIn ? 'Ingresando…' : 'Ingresar'}
-                      </button>
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-100">
-                      <button
-                        type="button"
-                        disabled={signingIn}
-                        onClick={async () => {
-                          if (signingIn) return;
-                          setSigningIn(true);
-                          setAdminError('');
-                          try {
-                            await loginAdminWithGoogle();
-                            setAdminPassword('');
-                          } catch (err: any) {
-                            setAdminError(err?.message || 'No se pudo iniciar sesión con Google.');
-                          } finally {
-                            setSigningIn(false);
-                          }
-                        }}
-                        className="w-full bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold text-xs py-3 rounded-xl transition-all text-center cursor-pointer disabled:opacity-50"
-                      >
-                        {signingIn ? 'Conectando…' : 'Ingresar con Google (Cuenta Administradora)'}
                       </button>
                     </div>
                   </form>

@@ -340,17 +340,40 @@ Encuesta original a traducir:
 });
 
 app.post('/api/admin-session', createApiLimiter(10, 60_000), createAdminSession(async email => {
-  if (!adminApp || !email) return { method: 'google' as const };
-  try {
-    const auth = getAuth(adminApp);
-    const user = await auth.getUserByEmail(email);
-    if (user.disabled || user.customClaims?.admin !== true) return null;
-    return await auth.createCustomToken(user.uid);
-  } catch (error) {
-    const code = (error as { code?: string })?.code ?? 'unavailable';
-    console.warn('Admin custom token unavailable in this environment, falling back to Google sign-in:', code);
-    return { method: 'google' as const };
+  if (adminApp) {
+    try {
+      const auth = getAuth(adminApp);
+      const user = await auth.getUserByEmail(email);
+      if (user.disabled || user.customClaims?.admin !== true) return null;
+      return await auth.createCustomToken(user.uid);
+    } catch (error) {
+      const code = (error as { code?: string })?.code ?? 'unavailable';
+      console.warn('Admin custom token unavailable in this environment, checking configured credentials:', code);
+    }
   }
+
+  const password = process.env.ADMIN_FIREBASE_PASSWORD?.trim();
+  const apiKey = selectNewFirebaseEnv(process.env).VITE_NEW_FIREBASE_API_KEY?.trim();
+  if (!password || !apiKey) {
+    throw new Error('Administrator Firebase password is not configured');
+  }
+
+  const verifyRes = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, returnSecureToken: true })
+    }
+  );
+  const verifyData = await verifyRes.json().catch(() => ({})) as { idToken?: string; error?: { message?: string } };
+  if (!verifyRes.ok || typeof verifyData.idToken !== 'string') {
+    throw new Error(verifyData.error?.message || 'Firebase credential verification failed');
+  }
+  const tokenParts = verifyData.idToken.split('.');
+  const claims = tokenParts[1] ? JSON.parse(Buffer.from(tokenParts[1], 'base64url').toString('utf8')) : {};
+  if (claims.admin !== true) return null;
+  return { email, password };
 }, { accessKey: process.env.ADMIN_ACCESS_KEY, email: process.env.ADMIN_FIREBASE_EMAIL }));
 
 // Health check endpoints for Cloud Run / AI Studio deploy probes

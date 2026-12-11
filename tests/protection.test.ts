@@ -149,25 +149,26 @@ test('admin key exchange issues only a token and requires a private key and auth
   }
 });
 
-test('admin session accepts any server-configured key and supports Google sign-in fallback', async () => {
+test('admin session accepts configured access key and supports verified credential exchange fallback', async () => {
   const app = express();
   app.use(express.json());
-  app.post('/google-fallback', createAdminSession(async () => ({ method: 'google' }), {
+  app.post('/credentials-fallback', createAdminSession(async email => ({ email, password: 'firebase-only-password' }), {
     accessKey: 'JULI123',
+    email: 'admin@example.test',
   }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise<void>(resolve => server.once('listening', resolve));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   try {
-    const wrong = await fetch(`${base}/google-fallback`, {
+    const wrong = await fetch(`${base}/credentials-fallback`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accessKey: 'wrong' }),
     });
     assert.equal(wrong.status, 401);
-    const ok = await fetch(`${base}/google-fallback`, {
+    const ok = await fetch(`${base}/credentials-fallback`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accessKey: 'JULI123' }),
     });
     assert.equal(ok.status, 200);
-    assert.deepEqual(await ok.json(), { method: 'google' });
+    assert.deepEqual(await ok.json(), { email: 'admin@example.test', password: 'firebase-only-password' });
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
