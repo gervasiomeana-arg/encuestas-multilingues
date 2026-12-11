@@ -23,9 +23,8 @@ const PORT = Number(process.env.PORT || 3000);
 // Authentication belongs exclusively to the new project; no fallback to historical credentials.
 const clientProjectId = selectNewFirebaseEnv(process.env).VITE_NEW_FIREBASE_PROJECT_ID?.trim();
 const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || clientProjectId;
-const serviceAccountId = process.env.FIREBASE_SERVICE_ACCOUNT_ID?.trim() || undefined;
 const adminApp = projectId && projectId === clientProjectId && projectId !== 'chromatic-pride-0ttsj'
-  ? getApps().find(app => app.name === 'survey-auth') || initializeApp({ projectId, serviceAccountId }, 'survey-auth') : null;
+  ? getApps().find(app => app.name === 'survey-auth') || initializeApp({ projectId }, 'survey-auth') : null;
 const adminOnly = requireAdministrator(async token => {
   if (!adminApp) throw new Error('New administrator project is not configured');
   const claims = await getAuth(adminApp).verifyIdToken(token);
